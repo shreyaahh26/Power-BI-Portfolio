@@ -47,6 +47,6 @@ Data cleaning, star schema modeling, DAX measures, Power Query transformations, 
 
 ## Files in This Repo
 
-- `retail_sales_dashboard.pbix` — Power BI file
+- `retail_sales_portfolio.pbix` — Power BI file
 - `dashboard-screenshot.png` — dashboard preview image
 - `README.md` — this file
