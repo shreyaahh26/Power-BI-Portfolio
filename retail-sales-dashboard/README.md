@@ -39,7 +39,7 @@ Source: [Retail Store Sales: Dirty for Data Cleaning (Kaggle)](https://www.kaggl
 
 ## Dashboard Preview
 
-![Retail Sales Dashboard](dashboard-screenshot.png)
+![Retail Sales portfolio](dashboard-screenshot.png)
 
 ## Skills Demonstrated
 
