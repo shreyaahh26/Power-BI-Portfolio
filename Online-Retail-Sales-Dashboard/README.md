@@ -2,7 +2,7 @@
 
 An end to end Power BI project analysing two years of transactions from a UK based online gift retailer. The project covers data cleaning in Power Query, star schema modelling, DAX measures and an insight led dashboard.
 
-![Dashboard](dashboard.png)
+![Dashboard](Dashboard.png)
 
 ## Business Questions
 
