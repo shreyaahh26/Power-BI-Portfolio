@@ -1,0 +1,119 @@
+DATA QUALITY LOG: Victorian Road Crash Project
+
+RAW TABLE ROW COUNTS (18 Dec 2026, all loaded with 0 warnings)
+raw_accident           203,100  (1 row per crash)
+raw_person             474,221  (0 duplicates on accident_no + person_id)
+raw_vehicle            370,635  (0 duplicates on accident_no + vehicle_id)
+raw_node               408,694
+raw_road_surface_cond  204,184
+raw_atmospheric_cond   205,684
+
+CHECKS ON RAW TABLES (19 Dec 2026)
+Orphan rows: 0 in all 5 linked tables (every row belongs to a real crash)
+accident_date, accident_time, severity: 0 blanks
+severity: 1 = 3,434 | 2 = 72,786 | 3 = 126,876 | 4 = 4 (total 203,100, matches row count)
+person count check: 0 mismatches (no_persons = killed + inj_2 + inj_3 + not_inj for every crash)
+inj_level: 1 = 3,692 | 2 = 84,537 | 3 = 175,630 | 4 = 210,362 (total 474,221, matches row count)
+
+ISSUES FOUND
+1. raw_node: exact duplicate rows
+   Rows affected: 203,892
+   Fix: remove with DISTINCT
+
+2. raw_node: same crash with 2 or more urban labels (e.g. MELB_URBAN vs MELBOURNE_CBD)
+   Rows affected: about 3,165
+   Decision: keep one label per crash using a priority rule. MELBOURNE_CBD is kept over MELB_URBAN because it pinpoints the spot more precisely
+
+3. raw_node: crashes with no location
+   Crashes affected: 1,463
+   Fix: label as "Unknown location"
+
+4. raw_road_surface_cond: some crashes have 2+ surfaces
+   Extra rows: 1,084
+   Fix: keep one per crash (lowest sequence number)
+
+5. raw_atmospheric_cond: some crashes have 2+ weather rows
+   Extra rows: 2,584
+   Fix: keep one per crash (lowest sequence number)
+
+6. raw_accident: severity 4 (non injury) has only 4 crashes out of 203,100
+   Reason: police mostly record crashes where someone is hurt, so non injury crashes are not properly recorded in this data
+   Decision: remove the 4 crashes, so the dashboard covers injury crashes only (severity 1, 2, 3)
+
+7. raw_accident: speed_zone has codes that are not real speeds (confirmed in data dictionary)
+   777 = Other speed limit (406), 888 = Camping grounds or off road (1,377), 999 = Not known (13,479)
+   Total: 15,262 crashes (about 7.5% of all crashes)
+   Decision: keep, because the crashes are real and only the speed is missing. Removing them would undercount total crashes
+   Fix: label as "Other", "Off road" and "Unknown" so they are never treated as real speeds
+
+8. raw_accident: speed_zone stored as text with leading zeros (e.g. "030")
+   Fix: convert real speeds to numbers (030 becomes 30)
+
+9. raw_accident: "not known" codes in other columns
+   police_attend 9 = Not known (741), light_condition 9 = Unknown (5,670)
+   Decision: keep, label as "Unknown"
+
+10. raw_accident: node_id blank for 1,378 crashes
+   Investigated: of the 1,463 crashes missing from node, 1,378 have a blank node_id and 85 have a node_id that does not exist in the node table
+   Decision: treat all 1,463 as "Unknown location" (same fix as issue 3), keep in all counts
+
+11. raw_person: road_user_type has 2 codes for the same description
+   Drivers = codes 2 (299,456) and 7 (1,044), Passengers = codes 3 (95,940) and 8 (460)
+   Decision: group by the description, not the code
+
+12. raw_person: road_user_type stored as text, so it sorts wrongly (16 comes after 1)
+   Fix: convert to a number
+
+13. raw_person: road_user_type 9 = Not known (7,626)
+   Decision: keep, label as "Unknown"
+
+14. raw_person: sex has 2 kinds of unknown: U (17,010) and blank (34)
+   Decision: keep, merge both into one "Unknown" group
+
+15. raw_person: age_group sorts alphabetically as text (5-12 appears after 40-49)
+   Fix: add an age_sort number column to sort by in Power BI
+   Also: Unknown age (15,471), kept
+
+16. raw_vehicle: vehicle_type has 31 categories, too many for a readable chart
+   Fix: add a vehicle_group column with 8 groups:
+   Car (01 to 05) | Motorcycle (10 to 12) | Bicycle (13) | Truck (06, 07, 60 to 63, 71, 72) | Bus (08, 09) | Electric Device (21) | Unknown (99, 18) | Other (all remaining)
+   Reason for Electric Device group: e-scooters are a growing road safety topic and match the E-scooter Rider road user type
+
+17. raw_vehicle: vehicle_year_manuf has impossible values
+   blank (7,217) | 0 (31,498) | 1900 (256, likely a placeholder) | 3001 (1, typo)
+   Total: 38,972 vehicles (about 10.5%)
+   Decision: keep the vehicles, set the year to NULL so they are left out of any age calculation
+
+18. raw_accident: date range is 1 Jan 2012 to 29 Apr 2026, so 2026 is a partial year
+   Risk: a crashes per year chart would show a false sharp drop in 2026
+   Decision: keep the rows, add a full_year flag (1 = 2012 to 2025, 0 = 2026)
+   Also: all dates and times convert cleanly (0 bad values)
+
+19. clean_accident: 2026 has only 137 Other injury crashes vs 486 Serious injury, the reverse of every full year
+   Likely cause: minor injury crashes are entered later than serious ones (reporting lag)
+   Checked 2022 to 2025: Other injury steady at about 10,000 to 10,250 per year, so only 2026 is affected
+   Decision: dashboard covers 2012 to 2025 only, 2026 excluded from all visuals
+
+20. vw_vehicle: vehicle_age gave error 1690 (negative result from UNSIGNED years)
+   Fix: CAST both years AS SIGNED
+
+21. vw_vehicle: 6 vehicles with age -1
+   Decision: keep, next year's models can be sold early
+
+22. vw_vehicle: very old vehicles (oldest 123 years)
+   Checked: spread thinly across years, no placeholder year found
+   Decision: keep
+
+CLEAN TABLES (02_clean.sql)
+clean_accident     203,096  (203,100 minus the 4 non injury crashes)
+clean_person       474,214  (minus 7 people in the 4 removed crashes)
+clean_vehicle      370,628  (minus 7 vehicles in the 4 removed crashes)
+clean_node_final   201,633  (one row per crash)
+clean_surface      203,095  (1 crash has no surface row, labelled "Unknown")
+clean_weather      203,096
+
+VERIFY STEP (03_verify.sql)
+Duplicates: 0 in all 6 clean tables
+Found: 4 orphan rows in clean_node_final (the 4 removed non injury crashes)
+Fix: clean_accident is now built first and clean_node_final joins to it. Orphans: 0
+Cross check: 203,096 crashes minus 201,633 with a location = 1,463 without one, matches issue 3
